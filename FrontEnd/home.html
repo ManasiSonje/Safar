@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safar.com - Home</title>
+    <link rel="icon" href="./data/logo.png" type="image/icon type">
+    <link rel="stylesheet" href="./css/home.css">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #333; color: white; padding: 15px 30px; border-radius: 8px; margin-bottom: 30px; }
+        .header h1 { margin: 0; }
+        .logout-btn { background: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; }
+        .search-box { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        .search-box h2 { margin-top: 0; }
+        .form-row { display: flex; gap: 15px; margin-bottom: 15px; }
+        .form-row input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 5px; }
+        .search-btn { background: #007bff; color: white; border: none; padding: 12px 30px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        .buses-list { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .bus-card { border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .bus-info h3 { margin: 0 0 5px 0; color: #333; }
+        .bus-info p { margin: 5px 0; color: #666; }
+        .book-btn { background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; }
+        .error-msg { color: #dc3545; text-align: center; padding: 20px; }
+        .user-info { color: #aaa; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>Safar.com</h1>
+                <p class="user-info">Welcome, <span id="userEmail">User</span></p>
+            </div>
+            <button class="logout-btn" onclick="logout()">Logout</button>
+        </div>
+
+        <div class="search-box">
+            <h2>Search Buses</h2>
+            <div class="form-row">
+                <input type="text" id="from" placeholder="From (e.g., Mumbai)">
+                <input type="text" id="to" placeholder="To (e.g., Pune)">
+                <input type="date" id="date">
+            </div>
+            <button class="search-btn" onclick="searchBuses()">Search Buses</button>
+        </div>
+
+        <div id="results" class="buses-list" style="display:none;">
+            <h3>Available Buses</h3>
+            <div id="busesContainer"></div>
+        </div>
+        
+        <div id="errorMsg" class="error-msg" style="display:none;"></div>
+    </div>
+
+    <script>
+        // Check if user is logged in
+        let userData = JSON.parse(localStorage.getItem("userData"));
+        if (!userData) {
+            window.location.href = "./login.html";
+        } else {
+            document.getElementById("userEmail").textContent = userData.email || "User";
+        }
+
+        function logout() {
+            let userData = JSON.parse(localStorage.getItem("userData"));
+            if (userData && userData.uuid) {
+                fetch("http://localhost:8080/safar/user/logout?key=" + userData.uuid, {
+                    method: 'POST'
+                }).catch(err => console.log(err));
+            }
+            localStorage.removeItem("userData");
+            window.location.href = "./login.html";
+        }
+
+        async function searchBuses() {
+            let from = document.getElementById("from").value;
+            let to = document.getElementById("to").value;
+            let date = document.getElementById("date").value;
+
+            if (!from || !to) {
+                showError("Please enter both source and destination");
+                return;
+            }
+
+            try {
+                const res = await fetch("http://localhost:8080/safar/bus/all");
+                const data = await res.json();
+
+                // Check if response is an error object
+                if (data.message) {
+                    displayBuses([]);
+                    return;
+                }
+
+                // Ensure it's an array
+                let buses = Array.isArray(data) ? data : [];
+
+                let filtered = buses.filter(bus => 
+                    bus.routeFrom.toLowerCase().includes(from.toLowerCase()) &&
+                    bus.routeTo.toLowerCase().includes(to.toLowerCase())
+                );
+
+                if (date) {
+                    filtered = filtered.filter(bus => bus.busJourneyDate === date);
+                }
+
+                displayBuses(filtered);
+            } catch (error) {
+                showError("Error fetching buses: " + error.message);
+            }
+        }
+
+        function displayBuses(buses) {
+            let container = document.getElementById("busesContainer");
+            let results = document.getElementById("results");
+            let errorMsg = document.getElementById("errorMsg");
+
+            errorMsg.style.display = "none";
+            results.style.display = "block";
+
+            if (buses.length === 0) {
+                container.innerHTML = "<p style='text-align:center;color:#666;'>No buses found for this route.</p>";
+                return;
+            }
+
+            container.innerHTML = buses.map(bus => `
+                <div class="bus-card">
+                    <div class="bus-info">
+                        <h3>${bus.busName || 'Bus'} - ${bus.busType || 'Standard'}</h3>
+                        <p><strong>From:</strong> ${bus.routeFrom} | <strong>To:</strong> ${bus.routeTo}</p>
+                        <p><strong>Date:</strong> ${bus.busJourneyDate || 'N/A'} | <strong>Time:</strong> ${bus.departureTime || 'N/A'}</p>
+                        <p><strong>Available Seats:</strong> ${bus.availableSeats || bus.seats || 'N/A'} | <strong>Fare:</strong> ₹${bus.fare || 'N/A'}</p>
+                        <p><strong>Driver:</strong> ${bus.driverName || 'N/A'}</p>
+                    </div>
+                    <button class="book-btn" onclick="bookBus('${bus.busId}')">Book Now</button>
+                </div>
+            `).join("");
+        }
+
+        function showError(msg) {
+            document.getElementById("results").style.display = "none";
+            let errorMsg = document.getElementById("errorMsg");
+            errorMsg.textContent = msg;
+            errorMsg.style.display = "block";
+        }
+
+        function bookBus(busId) {
+            let userData = JSON.parse(localStorage.getItem("userData"));
+            if (!userData || !userData.uuid) {
+                alert("Please login to book a bus");
+                window.location.href = "./login.html";
+                return;
+            }
+            alert("Booking feature coming soon!\nBus ID: " + busId + "\nSession Key: " + userData.uuid);
+        }
+    </script>
+</body>
+</html>
